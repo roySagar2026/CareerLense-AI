@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { GitCompare, Trash2 } from "lucide-react";
+import { Download, GitCompare, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
@@ -25,6 +25,28 @@ export default function AnalysisDetail() {
   const toast = useToast();
   const { data: a, isLoading, isError, error, refetch } = useAnalysis(id);
   const [confirm, setConfirm] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const downloadReport = async () => {
+    if (!a) return;
+    setDownloading(true);
+    try {
+      const blob = await analysisApi.report(a.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `CareerLens-Report-${a.job_title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "analysis"}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Report downloaded.");
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not generate the report."));
+    } finally {
+      setDownloading(false);
+    }
+  };
   const remove = useDeleteMutation(analysisApi.remove, () => {
     toast.success("Analysis deleted.");
     navigate("/app/history", { replace: true });
@@ -40,6 +62,7 @@ export default function AnalysisDetail() {
         description={`${a.resume_name} (v${a.resume_version}) · analyzed ${formatDateTime(a.created_at)}`}
         actions={
           <>
+            <Button loading={downloading} onClick={downloadReport}><Download className="h-4 w-4" />Download PDF report</Button>
             <Button asChild variant="secondary"><Link to={`/app/compare?a=${a.id}`}><GitCompare className="h-4 w-4" />Compare</Link></Button>
             <Button asChild variant="secondary"><Link to={`/app/resumes/${a.resume_id}`}>View resume</Link></Button>
             <Button variant="ghost" aria-label="Delete analysis" onClick={() => setConfirm(true)}><Trash2 className="h-4 w-4" /></Button>

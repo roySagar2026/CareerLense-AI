@@ -218,3 +218,21 @@ def test_health_and_error_shape(client):
     assert client.get("/api/health/ready").json()["database"] == "ok"
     err = client.get("/api/v1/resumes/not-a-uuid", headers=auth_headers(client)).json()["error"]
     assert err["code"] == "validation_error" and "message" in err
+
+
+def test_pdf_report_download_and_isolation(client):
+    a = auth_headers(client, "a@example.com")
+    b_token = register(client, "b@example.com")["access_token"]
+    b = {"Authorization": f"Bearer {b_token}"}
+    resume = upload_resume(client, a).json()
+    job = create_job(client, a).json()
+    analysis = client.post("/api/v1/analysis", json={"resume_id": resume["id"], "job_id": job["id"]}, headers=a).json()
+
+    url = f"/api/v1/analysis/{analysis['id']}/report.pdf"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=b).status_code == 404
+    ok = client.get(url, headers=a)
+    assert ok.status_code == 200
+    assert ok.headers["content-type"] == "application/pdf"
+    assert ok.content.startswith(b"%PDF-") and len(ok.content) > 3000
+    assert "attachment" in ok.headers["content-disposition"] and ".pdf" in ok.headers["content-disposition"]

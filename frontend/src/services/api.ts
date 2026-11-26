@@ -135,6 +135,8 @@ export const analysisApi = {
     http.get<Page<KeywordMatch>>(`/analysis/${id}/keywords`, { params: clean(params as Params) }).then((r) => r.data),
   recommendations: (id: string, params?: { priority?: string; section_type?: string }) =>
     http.get<Recommendation[]>(`/analysis/${id}/recommendations`, { params: clean(params) }).then((r) => r.data),
+  report: (id: string) =>
+    http.get<Blob>(`/analysis/${id}/report.pdf`, { responseType: "blob", timeout: 120_000 }).then((r) => r.data),
   compare: (a: string, b: string) => http.get<Comparison>("/analysis/compare", { params: { a, b } }).then((r) => r.data),
   trend: (jobId: string) => http.get<TrendPoint[]>("/analysis/trend", { params: { job_id: jobId } }).then((r) => r.data),
 };

@@ -19,7 +19,7 @@ from app.schemas.analysis import (
     TrendPoint,
 )
 from app.schemas.common import Page, PageParams
-from app.services import analysis_service
+from app.services import analysis_service, report_service
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -72,6 +72,17 @@ def score_trend(job_id: uuid.UUID, user: User = Depends(get_current_user), db: S
 @router.get("/{analysis_id}", response_model=AnalysisDetailOut)
 def get_analysis(analysis_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return analysis_service.to_detail(analysis_service.get(db, user, analysis_id))
+
+
+@router.get("/{analysis_id}/report.pdf")
+def download_report(analysis_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    pdf, filename = report_service.render(db, user, analysis_id)
+    db.commit()
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"},
+    )
 
 
 @router.delete("/{analysis_id}", status_code=204)
