@@ -20,7 +20,7 @@ explains exactly where it matches, where it only looks related, and what is miss
 
 <br/>
 
-### 🔗 Live demo: _add your URL here after deploying (e.g. `https://careerlens-ai.vercel.app`)_
+### 🔗 Live demo: _add your URL here after deploying (e.g. `https://careerlensai-iota.vercel.app/`)_
 
 </div>
 
