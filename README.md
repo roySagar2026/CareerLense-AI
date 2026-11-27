@@ -20,7 +20,7 @@ explains exactly where it matches, where it only looks related, and what is miss
 
 <br/>
 
-### 🔗 Live demo: _add your URL here after deploying [https://careerlensai-iota.vercel.app/]_
+### 🔗 Live demo: _add your URL here after deploying (e.g. `https://careerlens-ai.vercel.app`)_
 
 </div>
 
@@ -354,7 +354,10 @@ DATABASE_URL=sqlite:///./careerlens.db   # or a Postgres URL
 JWT_SECRET=<32+ random chars>
 APP_BASE_URL=http://localhost:5173
 MAX_UPLOAD_MB=4
-RESEND_API_KEY=              # optional, enables password-reset emails
+SMTP_HOST=smtp.gmail.com       # or RESEND_API_KEY; needed for password-reset OTP emails
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
 OCR_ENABLED=false            # optional, needs Tesseract
 ```
 

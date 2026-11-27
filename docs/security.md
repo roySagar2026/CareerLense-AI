@@ -25,5 +25,5 @@ Resumes are personal documents. This is what the application does, and where the
 - Rate limits are per serverless request path using the database, so they are approximate under heavy concurrency.
 - The access token cannot be revoked before it expires (15 minutes).
 - Resume text and original files are stored unencrypted at the application level; rely on your database provider's encryption at rest.
-- Email delivery requires a Resend key; without it, password reset links are not delivered.
+- Password reset uses a 6-digit emailed code: HMAC-hashed at rest, valid 5 minutes, single use, max 5 wrong guesses, resend cooldown, per-IP rate limits, generic responses (no account enumeration). Email delivery needs SMTP_HOST or RESEND_API_KEY; without either, codes are not delivered.
 - A third-party security review has not been performed.

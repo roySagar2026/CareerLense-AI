@@ -74,6 +74,23 @@ def get_reset_token(db: Session, token_hash: str) -> PasswordResetToken | None:
     return db.scalars(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)).first()
 
 
+def latest_reset_token(db: Session, user_id: uuid.UUID) -> PasswordResetToken | None:
+    return db.scalars(
+        select(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user_id)
+        .order_by(PasswordResetToken.created_at.desc())
+        .limit(1)
+    ).first()
+
+
+def count_recent_for_resource(db: Session, action: str, resource_id: str, window_minutes: int) -> int:
+    since = datetime.now(UTC) - timedelta(minutes=window_minutes)
+    stmt = select(func.count(AuditLog.id)).where(
+        AuditLog.action == action, AuditLog.resource_id == resource_id, AuditLog.created_at >= since
+    )
+    return int(db.scalar(stmt) or 0)
+
+
 # ---------------------------------------------------------------------- audit
 def add_audit(db: Session, **fields: object) -> None:
     db.add(AuditLog(**fields))

@@ -75,14 +75,19 @@ def logout(
 def forgot_password(body: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
     ip = client_ip(request)
     if users_repo.count_recent_by_ip(db, audit.hash_value(ip), "password_reset_requested", 60) >= 5:
-        raise AppError(429, "rate_limited", "Too many reset requests. Try again later.")
+        raise AppError(429, "rate_limited", "Too many code requests. Try again later.")
     auth_service.forgot_password(db, body.email, ip)
     db.commit()
-    return MessageResponse(message="If an account exists for that email, a reset link has been sent.")
+    return MessageResponse(
+        message="If an account exists for that email, a 6-digit code has been sent. It expires in 5 minutes.",
+    )
 
 
 @router.post("/reset-password", response_model=MessageResponse)
 def reset_password(body: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
-    auth_service.reset_password(db, body.token, body.new_password, client_ip(request))
+    ip = client_ip(request)
+    if users_repo.count_recent_by_ip(db, audit.hash_value(ip), "password_reset_otp_failed", 15) >= 20:
+        raise AppError(429, "rate_limited", "Too many attempts. Try again later.")
+    auth_service.reset_password(db, body.email, body.otp, body.new_password, ip)
     db.commit()
     return MessageResponse(message="Password updated. You can now sign in.")

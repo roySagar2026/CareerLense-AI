@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote
 
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,9 @@ from app.repositories import users as users_repo
 from app.services import audit, email_service
 
 _DUMMY_HASH = hash_password("timing-equalisation-placeholder-1")
-RESET_TOKEN_HOURS = 1
+OTP_VALID_MINUTES = 5
+OTP_RESEND_SECONDS = 30
+OTP_MAX_ATTEMPTS = 5
 
 
 def _unauthorized(message: str = "Invalid email or password.") -> AppError:
@@ -105,13 +109,27 @@ def logout(db: Session, refresh_plain: str | None) -> None:
         users_repo.revoke_family(db, row.family_id)
 
 
+def _otp_hash(user_id: uuid.UUID, otp: str) -> str:
+    """Keyed hash so a database leak does not reveal live codes."""
+    key = get_settings().jwt_secret.encode()
+    return hmac.new(key, f"reset-otp:{user_id}:{otp}".encode(), hashlib.sha256).hexdigest()
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
 def forgot_password(db: Session, email: str, ip: str | None) -> None:
-    """Never reveals whether the account exists."""
+    """Email a 6-digit code valid for OTP_VALID_MINUTES. Never reveals whether the account exists."""
     user = users_repo.get_by_email(db, email)
     if not user or not user.is_active:
         return
-    token = generate_opaque_token()
-    users_repo.add_reset_token(db, user.id, hash_token(token), datetime.now(UTC) + timedelta(hours=RESET_TOKEN_HOURS))
+    now = datetime.now(UTC)
+    latest = users_repo.latest_reset_token(db, user.id)
+    if latest and (now - _aware(latest.created_at)).total_seconds() < OTP_RESEND_SECONDS:
+        return  # resend cooldown: silently ignored so the response stays identical
+    otp = f"{secrets.randbelow(10**6):06d}"
+    users_repo.add_reset_token(db, user.id, _otp_hash(user.id, otp), now + timedelta(minutes=OTP_VALID_MINUTES))
     audit.record(
         db,
         user.id,
@@ -119,26 +137,42 @@ def forgot_password(db: Session, email: str, ip: str | None) -> None:
         resource_type="user",
         resource_id=user.id,
         ip=ip,
-        label="Requested a password reset",
+        label="Requested a password reset code",
     )
     db.commit()
-    link = f"{get_settings().app_base_url.rstrip('/')}/reset-password?token={quote(token)}"
-    email_service.send_password_reset(user.email, link)
+    email_service.send_password_reset_otp(user.email, otp, OTP_VALID_MINUTES)
 
 
-def reset_password(db: Session, token: str, new_password: str, ip: str | None) -> None:
-    row = users_repo.get_reset_token(db, hash_token(token))
-    now = datetime.now(UTC)
-    expires = (
-        row.expires_at.replace(tzinfo=UTC)
-        if row and row.expires_at.tzinfo is None
-        else (row.expires_at if row else now)
+def _otp_failure(db: Session, user_id: uuid.UUID | None, ip: str | None) -> AppError:
+    audit.record(
+        db,
+        user_id,
+        "password_reset_otp_failed",
+        resource_type="user",
+        resource_id=user_id,
+        ip=ip,
+        label="Wrong or expired reset code",
     )
-    if row is None or row.used_at is not None or expires <= now:
-        raise AppError(400, "bad_request", "This reset link is invalid or has expired. Request a new one.")
-    user = users_repo.get_by_id(db, row.user_id)
-    if user is None:
-        raise AppError(400, "bad_request", "This reset link is invalid or has expired. Request a new one.")
+    db.commit()
+    return AppError(400, "bad_request", "That code is invalid or has expired. Request a new code.")
+
+
+def reset_password(db: Session, email: str, otp: str, new_password: str, ip: str | None) -> None:
+    """Verify the emailed code (single use, 5 minutes, limited attempts) and set the new password."""
+    user = users_repo.get_by_email(db, email)
+    if user is None or not user.is_active:
+        raise _otp_failure(db, None, ip)
+    row = users_repo.latest_reset_token(db, user.id)
+    now = datetime.now(UTC)
+    if row is None or row.used_at is not None or _aware(row.expires_at) <= now:
+        raise _otp_failure(db, user.id, ip)
+    failures = users_repo.count_recent_for_resource(db, "password_reset_otp_failed", str(user.id), OTP_VALID_MINUTES)
+    if failures >= OTP_MAX_ATTEMPTS:
+        row.used_at = now  # too many wrong guesses: burn the code
+        db.commit()
+        raise AppError(400, "bad_request", "Too many wrong codes. Request a new code.")
+    if not hmac.compare_digest(row.token_hash, _otp_hash(user.id, otp)):
+        raise _otp_failure(db, user.id, ip)
     user.password_hash = hash_password(new_password)
     row.used_at = now
     users_repo.revoke_all_for_user(db, user.id)

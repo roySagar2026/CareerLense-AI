@@ -55,7 +55,8 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: str = Field(min_length=20, max_length=200)
+    email: EmailStr
+    otp: str = Field(pattern=r"^\d{6}$")
     new_password: str
 
     _pw = field_validator("new_password")(_check_password)

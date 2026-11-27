@@ -23,8 +23,8 @@ The refresh token is an httpOnly cookie (`cl_refresh`, path `/api/v1/auth`). The
 | POST | `/auth/login` | `{email, password}` | 200 `AuthResponse` |
 | POST | `/auth/refresh` | none (cookie) | 200 `AuthResponse` |
 | POST | `/auth/logout` | none (cookie) | 204 |
-| POST | `/auth/forgot-password` | `{email}` | 202 `{message}` (always, never reveals whether the email exists) |
-| POST | `/auth/reset-password` | `{token, new_password}` | 200 `{message}` |
+| POST | `/auth/forgot-password` | `{email}` | 202 `{message}` (always; emails a 6-digit code valid 5 min; never reveals whether the email exists) |
+| POST | `/auth/reset-password` | `{email, otp, new_password}` | 200 `{message}`; 400 for wrong/expired/used code; max 5 wrong guesses |
 
 Password rules: 10–128 chars, at least one letter and one digit.
 

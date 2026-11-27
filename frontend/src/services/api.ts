@@ -34,7 +34,7 @@ export const authApi = {
     http.post<AuthResponse>("/auth/login", body).then((r) => r.data),
   forgotPassword: (email: string) =>
     http.post<{ message: string }>("/auth/forgot-password", { email }).then((r) => r.data),
-  resetPassword: (body: { token: string; new_password: string }) =>
+  resetPassword: (body: { email: string; otp: string; new_password: string }) =>
     http.post<{ message: string }>("/auth/reset-password", body).then((r) => r.data),
 };
 

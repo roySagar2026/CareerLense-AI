@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 4
     resend_api_key: str = ""
     email_from: str = "CareerLens <onboarding@resend.dev>"
+    # SMTP (e.g. Gmail with an app password). Takes priority over Resend when SMTP_HOST is set.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
     ocr_enabled: bool = False
     llm_provider: str = "none"  # reserved: optional rephrasing provider, unused by default
     llm_api_key: str = ""

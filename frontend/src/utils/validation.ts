@@ -26,7 +26,12 @@ export const forgotSchema = z.object({
 });
 
 export const resetSchema = z
-  .object({ password: passwordSchema, confirm: z.string() })
+  .object({
+    email: z.string().trim().min(1, "Email is required").email("Enter a valid email"),
+    otp: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
+    password: passwordSchema,
+    confirm: z.string(),
+  })
   .refine((d) => d.password === d.confirm, { path: ["confirm"], message: "Passwords do not match" });
 
 export const changePasswordSchema = z

@@ -63,14 +63,75 @@ def test_logout_revokes_session(client):
     assert client.post("/api/v1/auth/refresh", headers=CSRF).status_code == 401
 
 
-def test_forgot_password_never_reveals_account(client):
+def _capture_otps(monkeypatch):
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "app.services.email_service.send_password_reset_otp",
+        lambda to, otp, minutes: sent.append((to, otp)) or True,
+    )
+    return sent
+
+
+def test_forgot_password_never_reveals_account(client, monkeypatch):
+    sent = _capture_otps(monkeypatch)
     register(client)
     known = client.post("/api/v1/auth/forgot-password", json={"email": "asha@example.com"})
     unknown = client.post("/api/v1/auth/forgot-password", json={"email": "nobody@example.com"})
     assert known.status_code == unknown.status_code == 202
     assert known.json() == unknown.json()
-    bad = client.post("/api/v1/auth/reset-password", json={"token": "x" * 40, "new_password": PASSWORD})
+    assert [to for to, _ in sent] == ["asha@example.com"]
+    bad = client.post(
+        "/api/v1/auth/reset-password", json={"email": "nobody@example.com", "otp": "123456", "new_password": PASSWORD}
+    )
     assert bad.status_code == 400
+
+
+def test_otp_reset_flow(client, monkeypatch):
+    sent = _capture_otps(monkeypatch)
+    register(client)
+    client.post("/api/v1/auth/forgot-password", json={"email": "asha@example.com"})
+    otp = sent[0][1]
+    assert len(otp) == 6 and otp.isdigit()
+    new_password = "Brand-New-Pass-42"
+
+    wrong = "000000" if otp != "000000" else "111111"
+    body = {"email": "asha@example.com", "otp": wrong, "new_password": new_password}
+    assert client.post("/api/v1/auth/reset-password", json=body).status_code == 400
+
+    ok = client.post("/api/v1/auth/reset-password", json={**body, "otp": otp})
+    assert ok.status_code == 200
+    assert (
+        client.post("/api/v1/auth/login", json={"email": "asha@example.com", "password": new_password}).status_code
+        == 200
+    )
+    # single use
+    assert client.post("/api/v1/auth/reset-password", json={**body, "otp": otp}).status_code == 400
+
+
+def test_otp_expires_and_locks_after_wrong_guesses(client, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app.core import database
+    from app.models import PasswordResetToken
+
+    sent = _capture_otps(monkeypatch)
+    register(client)
+    client.post("/api/v1/auth/forgot-password", json={"email": "asha@example.com"})
+    otp = sent[0][1]
+    wrong = "000000" if otp != "000000" else "111111"
+    body = {"email": "asha@example.com", "otp": wrong, "new_password": "Brand-New-Pass-42"}
+    for _ in range(5):
+        assert client.post("/api/v1/auth/reset-password", json=body).status_code == 400
+    # even the correct code is refused once the attempt limit is hit
+    assert client.post("/api/v1/auth/reset-password", json={**body, "otp": otp}).status_code == 400
+
+    # expiry: a fresh code that is older than 5 minutes is rejected
+    client.post("/api/v1/auth/forgot-password", json={"email": "asha@example.com"})
+    with database.get_session_factory()() as db:
+        for row in db.query(PasswordResetToken).filter(PasswordResetToken.used_at.is_(None)):
+            row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        db.commit()
+    assert client.post("/api/v1/auth/reset-password", json={**body, "otp": otp}).status_code == 400
 
 
 def test_change_password_and_delete_account(client):

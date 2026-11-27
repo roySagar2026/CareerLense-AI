@@ -38,7 +38,7 @@ Make sure `.env` is not committed (it is git-ignored).
    | `JWT_SECRET` | 32+ random characters (`./infrastructure/scripts/generate-secret.ps1`) |
    | `APP_BASE_URL` | your public URL, e.g. `https://careerlens.vercel.app` |
    | `MAX_UPLOAD_MB` | `4` |
-   | `RESEND_API_KEY`, `EMAIL_FROM` | optional, enables password-reset emails |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (or `RESEND_API_KEY`) | required for password-reset code emails (Gmail: smtp.gmail.com, 587, app password) |
 
    Leave `CORS_ORIGINS` empty (same origin).
 3. Deploy. Then verify:
